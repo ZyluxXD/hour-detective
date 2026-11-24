@@ -19,7 +19,7 @@ wheels = [
 [[package]]
 name = "hour-detective"
 version = "0.1.0"
-source = { editable = "." }
+source = { virtual = "." }
 dependencies = [
     { name = "lightgbm" },
     { name = "numpy" },
