@@ -1,5 +1,6 @@
 import numpy as np
 import pandas as pd
+from lightgbm import LGBMRegressor, early_stopping
 from sklearn.metrics import root_mean_squared_log_error
 from sklearn.model_selection import StratifiedKFold
 from xgboost import XGBRegressor
@@ -13,7 +14,7 @@ def prepare(df):
     Y = np.log1p(df["hours_spent"]) if "hours_spent" in df.columns else None
     # account for infinities
     X = X.replace([np.inf, -np.inf], np.nan)
-    # prepare for XGBoost
+    # prepare for tree models
     for col in X.select_dtypes(exclude=["number", "bool"]).columns:
         vals = set(X[col].dropna().unique())
         if vals <= {True, False}:
@@ -40,8 +41,16 @@ def cv_score(make_model, X, Y):
             x_val, y_val = X.iloc[val_idx], Y.iloc[val_idx]
 
             model = make_model()
-            model.fit(x_tr, y_tr, eval_set=[(x_val, y_val)], verbose=False)
-            best_iters.append(model.best_iteration)
+
+            # fitting, early stopping, and predicting
+            # separated for XGBoost and LightGBM
+            if isinstance(model, XGBRegressor):
+                model.fit(x_tr, y_tr, eval_set=[(x_val, y_val)], verbose=False)
+                best_iters.append(model.best_iteration)
+            elif isinstance(model, LGBMRegressor):
+                model.fit(x_tr, y_tr, eval_X=x_val, eval_y=y_val, eval_metric="rmse",
+                          callbacks=[early_stopping(stopping_rounds=100, verbose=False)])
+                best_iters.append(model.best_iteration_)
             oof[val_idx] = model.predict(x_val)
         # clip and convert the predictions,
         # then append the score
@@ -49,7 +58,9 @@ def cv_score(make_model, X, Y):
         scores.append(root_mean_squared_log_error(np.expm1(Y), preds))
         all_preds.append(preds)
 
+    print("Tree count:")
     print(np.mean(best_iters))
+    print("CV Scores:")
     print(scores)  # scores for the three rounds
     # return the average of the scores and predictions
     return np.mean(scores), np.mean(all_preds, axis=0)
@@ -62,11 +73,12 @@ if __name__ == "__main__":
     X, Y = prepare(df)
     # compute random guess baseline
     guess = np.expm1(Y.mean())
+    print("Baseline:")
     print(root_mean_squared_log_error(np.expm1(Y), np.full(len(Y), guess)))
 
 
-    # load XGB model and predict
-    def build_model():
+    # builder for XGBoost
+    def build_xgb():
         return XGBRegressor(
             n_estimators=3000, early_stopping_rounds=100, learning_rate=0.02, max_depth=6,
             min_child_weight=5, reg_lambda=5,
@@ -76,6 +88,21 @@ if __name__ == "__main__":
         )
 
 
-    # predict and obtain the score
-    score, preds = cv_score(build_model, X, Y)
-    print(score)
+    # builder for LightGBM
+    def build_lgb():
+        return LGBMRegressor(n_estimators=3000, learning_rate=0.02, num_leaves=31, min_child_samples=50, reg_lambda=10,
+                             colsample_bytree=0.5,
+                             subsample=0.8, subsample_freq=1, n_jobs=2, random_state=0, verbose=-1)
+
+
+    # predict for XGBoost
+    print("XGB:")
+    score_xgb, preds_xgb = cv_score(build_xgb, X, Y)
+    print("Mean XGBoost Score:")
+    print(score_xgb)
+
+    # predict for LightGBM
+    print("LGBM:")
+    score_lgb, preds_lgb = cv_score(build_lgb, X, Y)
+    print("Mean LightGBM Score:")
+    print(score_lgb)
