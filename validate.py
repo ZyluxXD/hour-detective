@@ -7,9 +7,10 @@ from xgboost import XGBRegressor
 
 # prepare data
 def prepare(df):
-    # split X and Y
-    X = df.drop(columns=["hours_spent", "log_hours", "hours_bucket", "project_id"])
-    Y = np.log1p(df["hours_spent"])
+    # drop label columns if they exist
+    X = df.drop(columns=["hours_spent", "log_hours", "hours_bucket", "project_id"], errors="ignore")
+    # only train has labels
+    Y = np.log1p(df["hours_spent"]) if "hours_spent" in df.columns else None
     # account for infinities
     X = X.replace([np.inf, -np.inf], np.nan)
     # prepare for XGBoost
