@@ -5,13 +5,53 @@ from sklearn.metrics import root_mean_squared_log_error
 from sklearn.model_selection import StratifiedKFold
 from xgboost import XGBRegressor
 
+ORDER = {
+    "author_prior_projects": {"0": 0, "1-2": 1, "3-5": 2, "6+": 3},
+    "author_account_age_years": {"<1": 0, "1-2": 1, "3-5": 2, "6+": 3},
+}
+
+
+def add_features(X):
+    # create copy of X
+    X = X.copy()
+    # adding features to X
+
+    # exact lines of code feature
+    X["loc_exact"] = (X["avg_file_length"] * X["num_source_files"]).fillna(0)
+
+    # pace of work features
+    X["lines_per_active_day"] = X["lines_added_total"] / X["active_commit_days"]
+    X["commits_per_active_day"] = X["num_commits"] / X["active_commit_days"]
+    X["active_share_of_span"] = X["active_commit_days"] / (X["project_span_days"] + 1)
+
+    # how the code arrived into the project (dumped at once or built up over time)
+    X["history_coverage"] = X["lines_added_total"] / (X["loc_exact"] + 1)
+    X["net_lines"] = X["lines_added_total"] - X["lines_deleted_total"]
+    X["first_commit_code"] = X["pct_code_in_first_commit"] * X["loc_exact"]
+    X["incremental_code"] = (1 - X["pct_code_in_first_commit"]) * X["loc_exact"]
+    X["max_commit_share"] = X["max_lines_in_one_commit"] / (X["lines_added_total"] + 1)
+
+    # art effort
+    X["assets_total"] = X[["num_image_files", "num_audio_files", "num_3d_model_files", "num_font_files"]].sum(axis=1)
+    # how much is missing
+    X["n_missing"] = X.isna().sum(axis=1)
+    # commit messages
+    X["generic_commits"] = X["pct_generic_commit_msgs"] * X["num_commits"]
+    X["meaningful_commits"] = (1 - X["pct_generic_commit_msgs"]) * X["num_commits"]
+    X["loc_per_file"] = X["loc_exact"] / (X["num_source_files"] + 1)
+    return X
+
 
 # prepare data
 def prepare(df):
     # drop label columns if they exist
     X = df.drop(columns=["hours_spent", "log_hours", "hours_bucket", "project_id"], errors="ignore")
+    for col, mapping in ORDER.items():
+        X[col] = X[col].astype("string").map(mapping).astype(float)
     # only train has labels
     Y = np.log1p(df["hours_spent"]) if "hours_spent" in df.columns else None
+    # add features
+    X = add_features(X)
     # account for infinities
     X = X.replace([np.inf, -np.inf], np.nan)
     # prepare for tree models
@@ -21,6 +61,8 @@ def prepare(df):
             X[col] = X[col].astype(float)
         else:
             X[col] = X[col].astype("category")
+    for col in X.select_dtypes("bool").columns:
+        X[col] = X[col].astype(float)
     return X, Y
 
 
@@ -58,10 +100,11 @@ def cv_score(make_model, X, Y):
         scores.append(root_mean_squared_log_error(np.expm1(Y), preds))
         all_preds.append(preds)
 
-    print("Tree count:")
+    print("Tree count:", end=" ")
     print(np.mean(best_iters))
-    print("CV Scores:")
-    print(scores)  # scores for the three rounds
+    print("CV Scores:", end=" ")
+    print(scores)
+    # scores for the three rounds
     # return the average of the scores and predictions
     return np.mean(scores), np.mean(all_preds, axis=0)
 
@@ -73,7 +116,7 @@ if __name__ == "__main__":
     X, Y = prepare(df)
     # compute random guess baseline
     guess = np.expm1(Y.mean())
-    print("Baseline:")
+    print("Baseline:", end=" ")
     print(root_mean_squared_log_error(np.expm1(Y), np.full(len(Y), guess)))
 
 
@@ -98,11 +141,11 @@ if __name__ == "__main__":
     # predict for XGBoost
     print("XGB:")
     score_xgb, preds_xgb = cv_score(build_xgb, X, Y)
-    print("Mean XGBoost Score:")
+    print("Mean XGBoost Score:", end=" ")
     print(score_xgb)
 
     # predict for LightGBM
     print("LGBM:")
     score_lgb, preds_lgb = cv_score(build_lgb, X, Y)
-    print("Mean LightGBM Score:")
+    print("Mean LightGBM Score:", end=" ")
     print(score_lgb)
