@@ -1,7 +1,7 @@
 import numpy as np
 import pandas as pd
 from sklearn.metrics import root_mean_squared_log_error
-from sklearn.model_selection import KFold
+from sklearn.model_selection import StratifiedKFold
 from xgboost import XGBRegressor
 
 
@@ -24,17 +24,31 @@ def prepare(df):
 
 
 def cv_score(make_model, X, Y):
-    kf = KFold(n_splits=5, shuffle=True, random_state=42)
-    oof = np.zeros(len(X))
-    for train_idx, val_idx in kf.split(X):
-        x_tr, y_tr = X.iloc[train_idx], Y.iloc[train_idx]
-        x_val = X.iloc[val_idx]
+    # cut Y into 10 bands
+    bands = pd.qcut(Y, 10, labels=False)
+    scores = []
+    all_preds = []
+    # 3 round stratified CV
+    for seed in [0, 1, 2]:
+        # create the stratified kfold
+        skf = StratifiedKFold(n_splits=5, shuffle=True, random_state=seed)
+        oof = np.zeros(len(X))
+        # fit the model and predict
+        for train_idx, val_idx in skf.split(X, bands):
+            x_tr, y_tr = X.iloc[train_idx], Y.iloc[train_idx]
+            x_val = X.iloc[val_idx]
 
-        model = make_model()
-        model.fit(x_tr, y_tr)
-        oof[val_idx] = model.predict(x_val)
-    preds = np.clip(np.expm1(oof), 0, 140.7)
-    return root_mean_squared_log_error(np.expm1(Y), preds), preds
+            model = make_model()
+            model.fit(x_tr, y_tr)
+            oof[val_idx] = model.predict(x_val)
+        # clip and convert the predictions,
+        # then append the score
+        preds = np.clip(np.expm1(oof), 0, 140.7)
+        scores.append(root_mean_squared_log_error(np.expm1(Y), preds))
+        all_preds.append(preds)
+    print(scores)  # scores for the three rounds
+    # return the average of the scores and predictions
+    return np.mean(scores), np.mean(all_preds, axis=0)
 
 
 if __name__ == "__main__":
