@@ -23,7 +23,7 @@ for col in X.select_dtypes("category").columns:
 
 # create the model
 model = XGBRegressor(
-    n_estimators=700, learning_rate=0.02, max_depth=6,
+    n_estimators=660, learning_rate=0.02, max_depth=6,
     min_child_weight=5, reg_lambda=5,
     colsample_bytree=0.5, subsample=0.8,
     tree_method="hist", enable_categorical=True,
