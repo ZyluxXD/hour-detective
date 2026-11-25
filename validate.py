@@ -34,7 +34,7 @@ def cv_score(make_model, X, Y):
         model.fit(x_tr, y_tr)
         oof[val_idx] = model.predict(x_val)
     preds = np.clip(np.expm1(oof), 0, 140.7)
-    return root_mean_squared_log_error(np.expm1(Y), preds)
+    return root_mean_squared_log_error(np.expm1(Y), preds), preds
 
 
 if __name__ == "__main__":
@@ -58,4 +58,6 @@ if __name__ == "__main__":
         )
 
 
-    print(cv_score(build_model, X, Y))
+    # predict and obtain the score
+    score, preds = cv_score(build_model, X, Y)
+    print(score)
