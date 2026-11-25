@@ -1,5 +1,12 @@
+--extra-index-url https://download.pytorch.org/whl/cpu # cpu only wheels for torch
 numpy
 pandas
 scikit-learn
 xgboost
 lightgbm
+# pin sdm because we are going to modify
+# internals of it to lower Kumo ram usage
+# so we don't want it to break with an update
+structured-data-models==0.3.0
+torch==2.15.0+cpu; sys_platform != "darwin" # cpu-only torch for linux and windows
+torch==2.15.0; sys_platform == "darwin" # specifically for installing on macs
