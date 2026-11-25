@@ -7,11 +7,23 @@ Predicts how many hours a given project took, based on the training data provide
 
 ## What the model does
 
-An XGBoost Regressor trained on `log1p(hours)`, and predictions converted back with `expm1` and capped at 140.7
+1. **Features:** the 69 columns from `train.csv`, and an additional 14 derived ones.
+2. **Models:** Two tree models, XGBoost and LightGBM, trained with 3 seeds on `log1p(hours)`
+3. **Blend:** an average of the two in log space, which is then converted back with `expm1` and clipped
 
-Checked with 5-fold CV: RMSLE 0.662, vs 0.962 for always guessing the average
+## How it performs
 
-![Plot of predictions](cv_plot.png)
+These results were repeated three times with stratified 5-fold cross-validation. These were done with the train.csv
+available, so it only shows the improvement between revisions based on the training data provided.
+
+| Version                            | RMSLE     |
+|------------------------------------|-----------|
+| Always guessing the average        | 0.962     |
+| XGBoost alone                      | 0.660     |
+| + derived features                 | 0.657     |
+| + LightGBM, 3 seeds each (current) | **0.655** |
+
+![I see you are reading this alt text. Well if you must know, this image is a chart. Shocking, right?](cv_plot.png)
 
 ## How to use
 
