@@ -23,7 +23,7 @@ available, so it only shows the improvement between revisions based on the train
 | + derived features                 | 0.657     |
 | + LightGBM, 3 seeds each (current) | **0.655** |
 
-![I see you are reading this alt text. Well if you must know, this image is a chart. Shocking, right?](cv_plot.png)
+![I see you are reading this alt text. Well if you must know, this image is a chart. Shocking, right? Guess what its about! Thats right, it shows you the predicted vs actual hours, and error by project length!](cv_plot.png)
 
 ## How to use
 
