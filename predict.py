@@ -4,7 +4,7 @@ import pandas as pd
 from lightgbm import LGBMRegressor
 from xgboost import XGBRegressor
 
-from validate import prepare
+from features import prepare
 
 # get the current path
 HERE = Path(__file__).parent
