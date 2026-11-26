@@ -1,4 +1,5 @@
 import numpy as np
+import pandas as pd
 
 ORDER = {
     "author_prior_projects": {"0": 0, "1-2": 1, "3-5": 2, "6+": 3},
@@ -60,3 +61,10 @@ def prepare(df, features: bool = True):
     for col in X.select_dtypes("bool").columns:
         X[col] = X[col].astype(float)
     return X, Y
+
+
+def row_key(X: pd.DataFrame, cols: list[str]) -> pd.Series:
+    sub = X[cols].astype(np.float64).round(6)
+    obj = sub.astype(object)
+    obj = obj.where(sub.notna(), "NA")
+    return obj.astype(str).agg("|".join, axis=1)

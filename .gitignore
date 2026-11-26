@@ -11,3 +11,4 @@ PLAN.md
 experiments/
 fake/
 regressor.pt
+kumo_preds*.npy
