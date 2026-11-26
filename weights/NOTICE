@@ -1,5 +1,0 @@
-Kumo Tabular Medium regressor weights, by NVIDIA.
-Source: https://huggingface.co/nvidia/Kumo-Tabular, revision v1.0.1, file medium/regressor.pt
-SHA-256 of the original file: daa6a17420b5aed231007e5d2f9c712abe093b4f94b3e1189b178947a95fb725
-Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. Released under OpenMDW-1.1 (see LICENSE in this folder).
-Changes: the original file was split into shard_0.pt, shard_1.pt and shard_2.pt by make_shards.py. No weights were changed.

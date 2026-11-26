@@ -10,4 +10,4 @@ PLAN.md
 .idea/
 experiments/
 fake/
-weights/regressor.pt
+regressor.pt

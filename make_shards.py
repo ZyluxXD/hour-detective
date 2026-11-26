@@ -3,7 +3,7 @@ from pathlib import Path
 
 # get the path to the weights
 HERE = Path(__file__).parent
-weight_folder_path = HERE / "weights"
+weight_folder_path = HERE / "weights" / "large"
 
 # load the model weights into memory
 state_dict = torch.load(weight_folder_path / "regressor.pt", weights_only=True, map_location="cpu", mmap=True)
@@ -15,7 +15,6 @@ total_bytes = sum(t.numel() * t.element_size() for t in state_dict.values())
 print(f"Total bytes loaded: {total_bytes}")
 
 # split into multiple shards
-# in the case with Kumo Tabular Medium, it is three shards
 max_shard_bytes = 85 * 1024 * 1024
 shards = [{}]
 current_bytes = 0
