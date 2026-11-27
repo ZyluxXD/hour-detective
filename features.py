@@ -63,8 +63,19 @@ def prepare(df, features: bool = True):
     return X, Y
 
 
+# duplicate detection helper
 def row_key(X: pd.DataFrame, cols: list[str]) -> pd.Series:
-    sub = X[cols].astype(np.float64).round(6)
-    obj = sub.astype(object)
-    obj = obj.where(sub.notna(), "NA")
-    return obj.astype(str).agg("|".join, axis=1)
+    if not cols:
+        return pd.Series("", index=X.index, dtype=str)
+
+    parts = []
+    for c in cols:
+        v = X[c]
+        if isinstance(v.dtype, pd.CategoricalDtype):
+            obj = v.astype(object)
+            part = obj.where(v.notna(), "NA").astype(str)
+        else:
+            sub = v.astype(np.float64).round(6)
+            part = sub.where(sub.notna(), "NA").astype(str)
+        parts.append(part)
+    return pd.concat(parts, axis=1).agg("|".join, axis=1)
