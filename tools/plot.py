@@ -178,6 +178,6 @@ for spot, err_trees, err in zip(spots, errors_trees, errors):
 fig.savefig(PLOT_PATH, dpi=DPI, facecolor=SURFACE)
 # verify that its saved
 if PLOT_PATH.exists():
-    print("Successfuly saved the plot to: " + PLOT_PATH.as_posix())
+    print("Successfully saved the plot to: " + PLOT_PATH.as_posix())
 else:
     raise SystemExit("Plot was NOT saved to: " + PLOT_PATH.as_posix())
