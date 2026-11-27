@@ -14,8 +14,11 @@ Predicts how many hours a given project took, based on the training data provide
    69 columns, with two additional derived features: how many projects share the exact same git stats, and how many
    share the exact same
    code stats
-3. **Blend:** 0.20 × trees + 0.80 × Kumo in log space, which is then converted back with `expm1` and clipped
-4. **Fallback:** Kumo runs in its own process with a time limit. If it crashes, runs out of memory or takes too long,
+3. **Blend:** 0.20 × trees + 0.80 × Kumo in log space
+4. **Duplicates:** about 2% of projects are exact copies of a training project in every column except `load_time_ms`.
+   For those, the prediction is replaced with the average log hours of the matching training projects, since copies
+   took almost the same time. The result is then converted back with `expm1` and clipped
+5. **Fallback:** Kumo runs in its own process with a time limit. If it crashes, runs out of memory or takes too long,
    the trees-only predictions are kept, so there's always a valid `predictions.csv`
 
 ## How it performs

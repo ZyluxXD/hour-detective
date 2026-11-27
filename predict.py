@@ -45,9 +45,9 @@ def run_kumo(left, n_rows):
         return None, "no time left"
     try:
         # run Kumo in a new subprocess
-        # the reason is that it crashes if LightGBM is imported
-        # in the same file where Kumo runs
-        # so running it in a subprocess bypasses that
+        # torch and LightGBM in one process can hang, and a separate
+        # process can be killed on timeout or for memory without
+        # losing the trees-only file
         result = subprocess.run([sys.executable, str(KUMO_PY)], timeout=left)
     except subprocess.TimeoutExpired:
         # timeout expired
