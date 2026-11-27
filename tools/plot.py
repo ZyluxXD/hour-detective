@@ -6,6 +6,11 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
+import matplotlib
+
+# use a fixed rendering backend
+# so the plot renders the same on any system
+matplotlib.use("Agg")
 from matplotlib import pyplot as plt
 from matplotlib.patches import FancyBboxPatch, Patch, Rectangle
 from lightgbm import LGBMRegressor
