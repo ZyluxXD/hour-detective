@@ -3,7 +3,8 @@ from pathlib import Path
 
 # get the path to the weights
 HERE = Path(__file__).parent
-weight_folder_path = HERE / "weights" / "large"
+ROOT = HERE.parent
+weight_folder_path = ROOT / "weights" / "large"
 
 # load the model weights into memory
 state_dict = torch.load(weight_folder_path / "regressor.pt", weights_only=True, map_location="cpu", mmap=True)

@@ -13,7 +13,7 @@ import pandas as pd
 from lightgbm import LGBMRegressor
 from xgboost import XGBRegressor
 
-from features import prepare, row_key
+from model.features import prepare, row_key
 
 TIME_LIMIT = 600  # 600 seconds, 10 minutes
 SPARE = 60  # 60 seconds, spare time
@@ -21,7 +21,7 @@ W_TREES = 0.20
 
 # get the current path
 HERE = Path(__file__).parent
-KUMO_PY = HERE / "kumo.py"
+KUMO_PY = HERE / "model" / "kumo.py"
 KUMO_OUT = HERE / "kumo_preds.npy"
 PRED = HERE / "predictions.csv"
 PRED_TMP = HERE / "predictions.tmp.csv"

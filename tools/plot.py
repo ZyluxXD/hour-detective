@@ -13,7 +13,13 @@ from sklearn.metrics import root_mean_squared_log_error
 from sklearn.model_selection import StratifiedKFold
 from xgboost import XGBRegressor
 
-from features import prepare
+# put root on the system path
+# so that importing model.features works
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from model.features import prepare
 
 # chart colors
 BLUE = "#2a78d6"  # trees + Kumo, the final blend
@@ -28,19 +34,28 @@ SURFACE = "#fcfcfb"
 DPI = 150
 W_TREES = 0.20  # same blend weight as predict.py
 LABELS = ["hours_spent", "log_hours", "hours_bucket"]
-HERE = Path(__file__).resolve().parent
+PLOT_PATH = ROOT / "assets" / "cv_plot.png"
 
 
-# runs the shipped kumo.py on one fold, in a temporary folder
+# runs kumo.py on one fold in a temporary folder
 def kumo_fold(train_rows, val_rows):
+    # create a temporary folder
     with tempfile.TemporaryDirectory() as tmp:
         tmp = Path(tmp)
+        # copy train.csv into that folder
         train_rows.to_csv(tmp / "train.csv", index=False)
+        # drop the answer labels in train.csv
         val_rows.drop(columns=LABELS).to_csv(tmp / "test.csv", index=False)
+        # create a model directory in the temp dir
+        (tmp / "model").mkdir()
+        # copy the model helpers into tmpdir/model
         for name in ["kumo.py", "kumo_patch.py", "features.py"]:
-            shutil.copy(HERE / name, tmp / name)
-        (tmp / "weights").symlink_to(HERE / "weights")
-        subprocess.run([sys.executable, str(tmp / "kumo.py")], check=True)
+            shutil.copy(ROOT / "model" / name, tmp / "model" / name)
+        # symlink the Kumo model weights into the temp dir
+        (tmp / "weights").symlink_to(ROOT / "weights")
+        # run kumo.py
+        subprocess.run([sys.executable, str(tmp / "model" / "kumo.py")], check=True)
+        # return its predictions
         return np.load(tmp / "kumo_preds.npy")
 
 
@@ -57,7 +72,7 @@ def bar(ax, center, height, width_px, color, radius_px=8):
 
 
 # load train.csv and prepare it
-df = pd.read_csv(HERE / "train.csv", dtype={"project_id": str})
+df = pd.read_csv(ROOT / "train.csv", dtype={"project_id": str})
 X, Y = prepare(df)
 bands = pd.qcut(Y, 10, labels=False)
 
@@ -160,4 +175,9 @@ for spot, err_trees, err in zip(spots, errors_trees, errors):
     right.text(spot + shift, err + 0.02, f"{err:.2f}", ha="center", va="bottom", color=INK)
 
 # save the plot
-fig.savefig(HERE / "cv_plot.png", dpi=DPI, facecolor=SURFACE)
+fig.savefig(PLOT_PATH, dpi=DPI, facecolor=SURFACE)
+# verify that its saved
+if PLOT_PATH.exists():
+    print("Successfuly saved the plot to: " + PLOT_PATH.as_posix())
+else:
+    raise SystemExit("Plot was NOT saved to: " + PLOT_PATH.as_posix())

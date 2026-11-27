@@ -24,10 +24,10 @@ kumo_patch.apply(64)
 
 # get the current path
 HERE = Path(__file__).parent
-
+ROOT = HERE.parent
 # obtain the train and test data sets
-train = pd.read_csv(HERE / "train.csv", dtype={"project_id": str})
-test = pd.read_csv(HERE / "test.csv", dtype={"project_id": str})
+train = pd.read_csv(ROOT / "train.csv", dtype={"project_id": str})
+test = pd.read_csv(ROOT / "test.csv", dtype={"project_id": str})
 n = len(train)
 
 stacked = pd.concat([train, test], ignore_index=True)
@@ -86,7 +86,7 @@ assert not bad_cols, f"Invalid column dtypes for infer_stypes: {bad_cols}"
 
 model = sdm.models.KumoTabular(task="regression", size="large", pretrained=False, device="meta")
 
-shard_paths = list(Path(HERE / "weights/large").glob("shard_*.pt"))
+shard_paths = list(Path(ROOT / "weights/large").glob("shard_*.pt"))
 assert shard_paths, "No weight shards found in weights/large/"
 
 merged = {}
@@ -118,8 +118,8 @@ with torch.inference_mode():
 
 preds = out.numerical.to(torch.float64).mean(dim=-1).cpu().numpy().reshape(-1)
 
-tmp_path = HERE / "kumo_preds.tmp.npy"
-out_path = HERE / "kumo_preds.npy"
+tmp_path = ROOT / "kumo_preds.tmp.npy"
+out_path = ROOT / "kumo_preds.npy"
 np.save(tmp_path, preds)
 os.replace(tmp_path, out_path)
 

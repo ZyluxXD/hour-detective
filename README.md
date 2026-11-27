@@ -37,7 +37,7 @@ available, so it only shows the improvement between revisions based on the train
 
 The chart is from one 5-fold run, with the trees alone next to the current blend.
 
-![I see you are reading this alt text. Well if you must know, this image is a chart. Shocking, right? Guess what its about! Thats right, it shows you the predicted vs actual hours, and error by project length, with and without Kumo!](cv_plot.png)
+![I see you are reading this alt text. Well if you must know, this image is a chart. Shocking, right? Guess what its about! Thats right, it shows you the predicted vs actual hours, and error by project length, with and without Kumo!](assets/cv_plot.png)
 
 ## How to use
 
@@ -47,7 +47,7 @@ The chart is from one 5-fold run, with the trees alone next to the current blend
 4. Run: `python3 predict.py` (about 2 minutes on 2 CPUs, no GPU needed)
 5. Collect results in the newly created `predictions.csv` file
 
-To rebuild the chart, run `python3 plot.py` (about 3 minutes, because it runs Kumo on every fold).
+To rebuild the chart, run `python3 tools/plot.py` (about 3 minutes, because it runs Kumo on every fold).
 
 ## Credits
 

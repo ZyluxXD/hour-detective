@@ -1,3 +1,5 @@
+import sys
+from pathlib import Path
 import numpy as np
 import pandas as pd
 from lightgbm import LGBMRegressor, early_stopping
@@ -5,7 +7,12 @@ from sklearn.metrics import root_mean_squared_log_error
 from sklearn.model_selection import StratifiedKFold
 from xgboost import XGBRegressor
 
-from features import prepare
+# put root on the system path
+# so that importing model.features works
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+from model.features import prepare
 
 
 def cv_score(make_model, X, Y):
@@ -53,7 +60,7 @@ def cv_score(make_model, X, Y):
 
 if __name__ == "__main__":
     # read data
-    df = pd.read_csv("train.csv")
+    df = pd.read_csv(ROOT / "train.csv")
     # prepare data
     X, Y = prepare(df)
     # compute random guess baseline
