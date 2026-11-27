@@ -30,6 +30,7 @@ PRED_TMP = HERE / "predictions.tmp.csv"
 # save helper
 def save(log_preds, ids):
     preds = np.clip(np.expm1(log_preds), 0.1, 140.7)
+    preds = (preds + 1) * np.e - 1  # +1.0 probe
     df = pd.DataFrame({"project_id": ids, "hours_spent": preds})
     df.to_csv(PRED_TMP, index=False)
     os.replace(PRED_TMP, PRED)
