@@ -12,6 +12,8 @@ TEST_CSV = ROOT / "test.csv"
 
 # weights for Kumo
 WEIGHTS = ROOT / "weights" / "large"
+
+# pattern for finding shard files for Kumo
 SHARD_PATTERN = "shard_*.pt"
 
 # location of kumo.py

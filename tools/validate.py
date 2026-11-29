@@ -8,23 +8,25 @@ from sklearn.model_selection import StratifiedKFold
 from xgboost import XGBRegressor
 
 # put root on the system path
-# so that importing model.features works
+# so that importing model.features & model.config works
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 from model.features import prepare
+from model.config import (CV_SEEDS, N_FOLDS, N_BANDS, CLIP_LO, CLIP_HI, TRAIN_CSV, XGB_CONFIG, LGBM_CONFIG,
+                          VALIDATE_MAX_TREES, EARLY_STOP_ROUNDS)
 
 
 def cv_score(make_model, X, Y):
-    # cut Y into 10 bands
-    bands = pd.qcut(Y, 10, labels=False)
+    # cut Y into N_BANDS bands
+    bands = pd.qcut(Y, N_BANDS, labels=False)
     scores = []
     all_preds = []
     best_iters = []
-    # 3 round stratified CV
-    for seed in [0, 1, 2]:
+    # one round of stratified CV per seed
+    for seed in CV_SEEDS:
         # create the stratified kfold
-        skf = StratifiedKFold(n_splits=5, shuffle=True, random_state=seed)
+        skf = StratifiedKFold(n_splits=N_FOLDS, shuffle=True, random_state=seed)
         oof = np.zeros(len(X))
         # fit the model and predict
         for train_idx, val_idx in skf.split(X, bands):
@@ -40,12 +42,12 @@ def cv_score(make_model, X, Y):
                 best_iters.append(model.best_iteration)
             elif isinstance(model, LGBMRegressor):
                 model.fit(x_tr, y_tr, eval_X=x_val, eval_y=y_val, eval_metric="rmse",
-                          callbacks=[early_stopping(stopping_rounds=100, verbose=False)])
+                          callbacks=[early_stopping(stopping_rounds=EARLY_STOP_ROUNDS, verbose=False)])
                 best_iters.append(model.best_iteration_)
             oof[val_idx] = model.predict(x_val)
         # clip and convert the predictions,
         # then append the score
-        preds = np.clip(np.expm1(oof), 0, 140.7)
+        preds = np.clip(np.expm1(oof), CLIP_LO, CLIP_HI)
         scores.append(root_mean_squared_log_error(np.expm1(Y), preds))
         all_preds.append(preds)
 
@@ -53,14 +55,14 @@ def cv_score(make_model, X, Y):
     print(np.mean(best_iters))
     print("CV Scores:", end=" ")
     print(scores)
-    # scores for the three rounds
+    # scores for each round
     # return the average of the scores and predictions
     return np.mean(scores), np.mean(all_preds, axis=0)
 
 
 if __name__ == "__main__":
     # read data
-    df = pd.read_csv(ROOT / "train.csv")
+    df = pd.read_csv(TRAIN_CSV)
     # prepare data
     X, Y = prepare(df)
     # compute random guess baseline
@@ -71,20 +73,16 @@ if __name__ == "__main__":
 
     # builder for XGBoost
     def build_xgb():
-        return XGBRegressor(
-            n_estimators=3000, early_stopping_rounds=100, learning_rate=0.02, max_depth=6,
-            min_child_weight=5, reg_lambda=5,
-            colsample_bytree=0.5, subsample=0.8,
-            tree_method="hist", enable_categorical=True,
-            n_jobs=2, random_state=0,
-        )
+        # same settings used in predict.py, but with room for early stopping
+        params = {**XGB_CONFIG, "n_estimators": VALIDATE_MAX_TREES}
+        return XGBRegressor(**params, early_stopping_rounds=EARLY_STOP_ROUNDS, random_state=0)
 
 
     # builder for LightGBM
     def build_lgb():
-        return LGBMRegressor(n_estimators=3000, learning_rate=0.02, num_leaves=31, min_child_samples=50, reg_lambda=10,
-                             colsample_bytree=0.5,
-                             subsample=0.8, subsample_freq=1, n_jobs=2, random_state=0, verbose=-1)
+        # same settings used in predict.py, but with room for early stopping
+        params = {**LGBM_CONFIG, "n_estimators": VALIDATE_MAX_TREES}
+        return LGBMRegressor(**params, random_state=0)
 
 
     # predict for XGBoost

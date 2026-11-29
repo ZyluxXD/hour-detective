@@ -19,11 +19,13 @@ from sklearn.model_selection import StratifiedKFold
 from xgboost import XGBRegressor
 
 # put root on the system path
-# so that importing model.features works
+# so that importing model.features & model.config works
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+from model.config import (PLOT_PATH, LABELS, W_TREES, TRAIN_CSV, TEST_CSV, KUMO_PREDS, SEEDS, CLIP_LO, CLIP_HI,
+                          ID_COL, N_FOLDS, N_BANDS, CV_SEEDS, XGB_CONFIG, LGBM_CONFIG, KUMO_SIZE)
 from model.features import prepare
 
 # chart colors
@@ -37,9 +39,6 @@ AXIS = "#c3c2b7"
 SURFACE = "#fcfcfb"
 
 DPI = 150
-W_TREES = 0.20  # same blend weight as predict.py
-LABELS = ["hours_spent", "log_hours", "hours_bucket"]
-PLOT_PATH = ROOT / "assets" / "cv_plot.png"
 
 
 # runs kumo.py on one fold in a temporary folder
@@ -48,20 +47,20 @@ def kumo_fold(train_rows, val_rows):
     with tempfile.TemporaryDirectory() as tmp:
         tmp = Path(tmp)
         # copy train.csv into that folder
-        train_rows.to_csv(tmp / "train.csv", index=False)
+        train_rows.to_csv(tmp / TRAIN_CSV.name, index=False)
         # drop the answer labels in train.csv
-        val_rows.drop(columns=LABELS).to_csv(tmp / "test.csv", index=False)
+        val_rows.drop(columns=LABELS).to_csv(tmp / TEST_CSV.name, index=False)
         # create a model directory in the temp dir
         (tmp / "model").mkdir()
         # copy the model helpers into tmpdir/model
-        for name in ["kumo.py", "kumo_patch.py", "features.py"]:
+        for name in ["kumo.py", "kumo_patch.py", "features.py", "config.py"]:
             shutil.copy(ROOT / "model" / name, tmp / "model" / name)
         # symlink the Kumo model weights into the temp dir
         (tmp / "weights").symlink_to(ROOT / "weights")
         # run kumo.py
         subprocess.run([sys.executable, str(tmp / "model" / "kumo.py")], check=True)
         # return its predictions
-        return np.load(tmp / "kumo_preds.npy")
+        return np.load(tmp / KUMO_PREDS.name)
 
 
 # a bar with a rounded top and a square bottom, sizes in output pixels
@@ -77,40 +76,36 @@ def bar(ax, center, height, width_px, color, radius_px=8):
 
 
 # load train.csv and prepare it
-df = pd.read_csv(ROOT / "train.csv", dtype={"project_id": str})
+df = pd.read_csv(TRAIN_CSV, dtype={ID_COL: str})
 X, Y = prepare(df)
-bands = pd.qcut(Y, 10, labels=False)
+bands = pd.qcut(Y, N_BANDS, labels=False)
 
-# out-of-fold predictions of the trees and of Kumo, 5 folds
+# out-of-fold predictions of the trees and of Kumo, N_FOLDS folds
 trees = np.zeros(len(X))
 kumo = np.zeros(len(X))
-folds = StratifiedKFold(n_splits=5, shuffle=True, random_state=0).split(X, bands)
+folds = StratifiedKFold(n_splits=N_FOLDS, shuffle=True, random_state=CV_SEEDS[0]).split(X, bands)
 for fold, (train_idx, val_idx) in enumerate(folds, start=1):
     x_tr, y_tr, x_val = X.iloc[train_idx], Y.iloc[train_idx], X.iloc[val_idx]
     preds = []
-    for seed in [0, 1, 2]:
-        xgb = XGBRegressor(n_estimators=540, learning_rate=0.02, max_depth=6, min_child_weight=5, reg_lambda=5,
-                           colsample_bytree=0.5, subsample=0.8, tree_method="hist", enable_categorical=True,
-                           n_jobs=2, random_state=seed)
-        lgb = LGBMRegressor(n_estimators=450, learning_rate=0.02, num_leaves=31, min_child_samples=50, reg_lambda=10,
-                            colsample_bytree=0.5, subsample=0.8, subsample_freq=1, n_jobs=2, random_state=seed,
-                            verbose=-1)
+    for seed in SEEDS:
+        xgb = XGBRegressor(**XGB_CONFIG, random_state=seed)
+        lgb = LGBMRegressor(**LGBM_CONFIG, random_state=seed)
         preds.append(xgb.fit(x_tr, y_tr).predict(x_val))
         preds.append(lgb.fit(x_tr, y_tr).predict(x_val))
     trees[val_idx] = np.mean(preds, axis=0)
     # Kumo runs in its own process, like in predict.py
     kumo[val_idx] = kumo_fold(df.iloc[train_idx], df.iloc[val_idx])
-    print(f"fold {fold} of 5 done", flush=True)
+    print(f"fold {fold} of {N_FOLDS} done", flush=True)
 
 # get the predictions and score
 actual = np.expm1(Y).values
-pred_trees = np.clip(np.expm1(trees), 0.1, 140.7)
-pred = np.clip(np.expm1(W_TREES * trees + (1 - W_TREES) * kumo), 0.1, 140.7)
+pred_trees = np.clip(np.expm1(trees), CLIP_LO, CLIP_HI)
+pred = np.clip(np.expm1(W_TREES * trees + (1 - W_TREES) * kumo), CLIP_LO, CLIP_HI)
 score = root_mean_squared_log_error(actual, pred)
 score_trees = root_mean_squared_log_error(actual, pred_trees)
 
 # median prediction for each band of actual hours
-edges = np.geomspace(0.1, 140.7, 13)
+edges = np.geomspace(CLIP_LO, CLIP_HI, 13)
 mids, medians = [], []
 for lo, hi in zip(edges[:-1], edges[1:]):
     inside = (actual >= lo) & (actual < hi)
@@ -136,7 +131,7 @@ for ax in (left, right):
 # left side of the chart
 # predicted vs actual scores
 left.scatter(actual, pred, s=8, color=BLUE, alpha=0.3, linewidths=0)
-left.plot([0.1, 140.7], [0.1, 140.7], color=MUTED, linestyle="--", linewidth=1.5)
+left.plot([CLIP_LO, CLIP_HI], [CLIP_LO, CLIP_HI], color=MUTED, linestyle="--", linewidth=1.5)
 left.plot(mids, medians, color=INK_2, linewidth=2)
 left.text(60, 140, "perfect prediction", color=MUTED, ha="right", va="bottom")
 left.text(mids[-1] * 1.15, medians[-1], "median\nprediction", color=INK_2, va="center")
@@ -168,8 +163,8 @@ right.legend(handles=[Patch(color=ORANGE, label=f"Trees alone ({score_trees:.3f}
              loc="upper left", frameon=False, labelcolor=INK_2)
 
 # bars are drawn after the layout is final, so their pixel sizes are right
-fig.suptitle(f"0.20 trees + 0.80 Kumo Large, RMSLE {score:.3f} (on a 5-fold CV)", color=INK, x=0.06, ha="left",
-             fontsize=13)
+title = f"{W_TREES:.2f} trees + {1 - W_TREES:.2f} Kumo {KUMO_SIZE.title()}, RMSLE {score:.3f} (on a {N_FOLDS}-fold CV)"
+fig.suptitle(title, color=INK, x=0.06, ha="left", fontsize=13)
 fig.tight_layout()
 BAR_PX, GAP_PX = 40, 4
 x_per_px = np.ptp(right.get_xlim()) / right.get_window_extent().width

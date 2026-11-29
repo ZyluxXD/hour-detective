@@ -1,13 +1,16 @@
 import torch
 from pathlib import Path
+import sys
 
-# get the path to the weights
-HERE = Path(__file__).parent
-ROOT = HERE.parent
-weight_folder_path = ROOT / "weights" / "large"
+# put root on the system path
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from model.config import WEIGHTS, SHARD_PATTERN
 
 # load the model weights into memory
-state_dict = torch.load(weight_folder_path / "regressor.pt", weights_only=True, map_location="cpu", mmap=True)
+state_dict = torch.load(WEIGHTS / "regressor.pt", weights_only=True, map_location="cpu", mmap=True)
 if (state_dict is not None) and (len(state_dict) > 0):
     print("Model regressor loaded successfully")
 
@@ -31,11 +34,12 @@ for key, tensor in state_dict.items():
 # save shards
 shard_paths = []
 for i, shard in enumerate(shards):
-    out_path = weight_folder_path / f"shard_{i}.pt"
+    name = SHARD_PATTERN.replace("*", str(i))
+    out_path = WEIGHTS / name
     torch.save(shard, out_path)
     shard_paths.append(out_path)
     size_mb = out_path.stat().st_size / (1024 * 1024)  # disk size in MiB
-    print(f"shard_{i}.pt: {len(shard)} keys ({size_mb:.2f} MiB)")
+    print(f"{name}: {len(shard)} keys ({size_mb:.2f} MiB)")
 
 # verify
 full_state_dict = {}

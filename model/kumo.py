@@ -10,50 +10,27 @@ import os
 
 os.environ["HF_HUB_OFFLINE"] = "1"
 
-from pathlib import Path
 import pandas as pd
 import numpy as np
 import torch
 import sdm
 from sdm.task import Task
 from features import prepare, row_key
+from config import ID_COL, N_THREADS, KUMO_CHUNK_MB, TRAIN_CSV, TEST_CSV, GIT_COLS, CODE_COLS, WEIGHTS, SHARD_PATTERN, \
+    KUMO_ESTIMATORS, KUMO_PREDS_TMP, KUMO_PREDS, KUMO_SEED, KUMO_SIZE
 import kumo_patch
 
-torch.set_num_threads(2)
-kumo_patch.apply(64)
+torch.set_num_threads(N_THREADS)
+kumo_patch.apply(KUMO_CHUNK_MB)
 
-# get the current path
-HERE = Path(__file__).parent
-ROOT = HERE.parent
 # obtain the train and test data sets
-train = pd.read_csv(ROOT / "train.csv", dtype={"project_id": str})
-test = pd.read_csv(ROOT / "test.csv", dtype={"project_id": str})
+train = pd.read_csv(TRAIN_CSV, dtype={ID_COL: str})
+test = pd.read_csv(TEST_CSV, dtype={ID_COL: str})
 n = len(train)
 
 stacked = pd.concat([train, test], ignore_index=True)
 X, Y = prepare(stacked, features=False)
 assert X.shape[1] == 69, f"Expected 69 base columns, got {X.shape[1]}"
-
-GIT_COLS = [
-    "num_commits",
-    "active_commit_days",
-    "project_span_days",
-    "lines_added_total",
-    "lines_deleted_total",
-    "max_lines_in_one_commit",
-    "avg_commit_msg_length",
-    "median_lines_per_commit",
-]
-
-CODE_COLS = [
-    "lines_of_code",
-    "num_source_files",
-    "num_directories",
-    "num_image_files",
-    "avg_file_length",
-    "comment_line_ratio",
-    "asset_size_mb",
-]
 
 git_key = row_key(X, GIT_COLS)
 X["git_group_n"] = git_key.map(git_key.value_counts()).astype(np.float64)
@@ -84,10 +61,10 @@ bad_cols = [
 ]
 assert not bad_cols, f"Invalid column dtypes for infer_stypes: {bad_cols}"
 
-model = sdm.models.KumoTabular(task="regression", size="large", pretrained=False, device="meta")
+model = sdm.models.KumoTabular(task="regression", size=KUMO_SIZE, pretrained=False, device="meta")
 
-shard_paths = list(Path(ROOT / "weights/large").glob("shard_*.pt"))
-assert shard_paths, "No weight shards found in weights/large/"
+shard_paths = list(WEIGHTS.glob(SHARD_PATTERN))
+assert shard_paths, f"No weight shards found in {WEIGHTS}"
 
 merged = {}
 for path in shard_paths:
@@ -112,16 +89,14 @@ with torch.inference_mode():
         ctx_x,
         ctx_y,
         query,
-        num_estimators=2,
-        generator=torch.Generator().manual_seed(0),
+        num_estimators=KUMO_ESTIMATORS,
+        generator=torch.Generator().manual_seed(KUMO_SEED),
     )
 
 preds = out.numerical.to(torch.float64).mean(dim=-1).cpu().numpy().reshape(-1)
 
-tmp_path = ROOT / "kumo_preds.tmp.npy"
-out_path = ROOT / "kumo_preds.npy"
-np.save(tmp_path, preds)
-os.replace(tmp_path, out_path)
+np.save(KUMO_PREDS_TMP, preds)
+os.replace(KUMO_PREDS_TMP, KUMO_PREDS)
 
 elapsed = time.perf_counter() - t0
 print(
