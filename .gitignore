@@ -12,3 +12,5 @@ experiments/
 fake/
 regressor.pt
 kumo_preds*.npy
+weights/causilo/model.safetensors
+causilo_preds*.npy

@@ -1,0 +1,12 @@
+{
+  "architecture": "causilo-v1.5",
+  "format_version": 1,
+  "config_version": 1,
+  "task": "regression",
+  "model": {
+    "column_depth": 8,
+    "max_classes": 0,
+    "prediction_depth": 24,
+    "width": 256
+  }
+}

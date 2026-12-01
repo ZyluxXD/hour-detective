@@ -13,6 +13,9 @@ TEST_CSV = ROOT / "test.csv"
 # weights for Kumo
 WEIGHTS = ROOT / "weights" / "large"
 
+# weights for Causilo
+CAUSILO_WEIGHTS = ROOT / "weights" / "causilo"
+
 # pattern for finding shard files for Kumo
 SHARD_PATTERN = "shard_*.pt"
 
