@@ -24,12 +24,12 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from model.config import (PLOT_PATH, LABELS, W_TREES, TRAIN_CSV, TEST_CSV, KUMO_PREDS, SEEDS, CLIP_LO, CLIP_HI,
-                          ID_COL, N_FOLDS, N_BANDS, CV_SEEDS, XGB_CONFIG, LGBM_CONFIG, KUMO_SIZE)
+from model.config import (PLOT_PATH, LABELS, W_ALL, TRAIN_CSV, TEST_CSV, KUMO_PREDS, CAUSILO_PREDS, SEEDS, CLIP_LO,
+                          CLIP_HI, ID_COL, N_FOLDS, N_BANDS, CV_SEEDS, XGB_CONFIG, LGBM_CONFIG, KUMO_SIZE)
 from model.features import prepare
 
 # chart colors
-BLUE = "#2a78d6"  # trees + Kumo, the final blend
+BLUE = "#2a78d6"  # trees + Kumo + Causilo, the final blend
 ORANGE = "#eb6834"  # trees alone
 INK = "#0b0b0b"
 INK_2 = "#52514e"
@@ -63,6 +63,28 @@ def kumo_fold(train_rows, val_rows):
         return np.load(tmp / KUMO_PREDS.name)
 
 
+# runs run_causilo.py on one fold in a temporary folder
+def causilo_fold(train_rows, val_rows):
+    # create a temporary folder
+    with tempfile.TemporaryDirectory() as tmp:
+        tmp = Path(tmp)
+        # copy train.csv into that folder
+        train_rows.to_csv(tmp / TRAIN_CSV.name, index=False)
+        # drop the answer labels in train.csv
+        val_rows.drop(columns=LABELS).to_csv(tmp / TEST_CSV.name, index=False)
+        # create a model directory in the temp dir
+        (tmp / "model").mkdir()
+        # copy the model helpers into tmpdir/model
+        for name in ["run_causilo.py", "features.py", "config.py"]:
+            shutil.copy(ROOT / "model" / name, tmp / "model" / name)
+        # symlink the model weights into the temp dir
+        (tmp / "weights").symlink_to(ROOT / "weights")
+        # run run_causilo.py
+        subprocess.run([sys.executable, str(tmp / "model" / "run_causilo.py")], check=True)
+        # return its predictions
+        return np.load(tmp / CAUSILO_PREDS.name)
+
+
 # a bar with a rounded top and a square bottom, sizes in output pixels
 def bar(ax, center, height, width_px, color, radius_px=8):
     box = ax.get_window_extent()
@@ -80,9 +102,10 @@ df = pd.read_csv(TRAIN_CSV, dtype={ID_COL: str})
 X, Y = prepare(df)
 bands = pd.qcut(Y, N_BANDS, labels=False)
 
-# out-of-fold predictions of the trees and of Kumo, N_FOLDS folds
+# out-of-fold predictions of the trees, Kumo and Causilo, N_FOLDS folds
 trees = np.zeros(len(X))
 kumo = np.zeros(len(X))
+causilo = np.zeros(len(X))
 folds = StratifiedKFold(n_splits=N_FOLDS, shuffle=True, random_state=CV_SEEDS[0]).split(X, bands)
 for fold, (train_idx, val_idx) in enumerate(folds, start=1):
     x_tr, y_tr, x_val = X.iloc[train_idx], Y.iloc[train_idx], X.iloc[val_idx]
@@ -93,14 +116,16 @@ for fold, (train_idx, val_idx) in enumerate(folds, start=1):
         preds.append(xgb.fit(x_tr, y_tr).predict(x_val))
         preds.append(lgb.fit(x_tr, y_tr).predict(x_val))
     trees[val_idx] = np.mean(preds, axis=0)
-    # Kumo runs in its own process, like in predict.py
+    # run kumo in a child process
     kumo[val_idx] = kumo_fold(df.iloc[train_idx], df.iloc[val_idx])
+    # run causilo in a child process
+    causilo[val_idx] = causilo_fold(df.iloc[train_idx], df.iloc[val_idx])
     print(f"fold {fold} of {N_FOLDS} done", flush=True)
 
 # get the predictions and score
 actual = np.expm1(Y).values
 pred_trees = np.clip(np.expm1(trees), CLIP_LO, CLIP_HI)
-pred = np.clip(np.expm1(W_TREES * trees + (1 - W_TREES) * kumo), CLIP_LO, CLIP_HI)
+pred = np.clip(np.expm1(W_ALL[0] * trees + W_ALL[1] * kumo + W_ALL[2] * causilo), CLIP_LO, CLIP_HI)
 score = root_mean_squared_log_error(actual, pred)
 score_trees = root_mean_squared_log_error(actual, pred_trees)
 
@@ -148,7 +173,7 @@ left.set_ylabel("Predicted hours", color=INK_2)
 left.set_title("Predicted vs actual", color=INK, loc="left")
 
 # right side of the chart
-# showing error by project length, trees alone next to the blend w/ Kumo
+# showing error by project length, trees alone next to the blend w/ Kumo and Causilo
 spots = np.arange(len(names))
 right.set_xticks(spots, [f"{n}\n({c:,})" for n, c in zip(names, counts)])
 right.set_xlabel("Actual hours (number of projects)", color=INK_2)
@@ -159,11 +184,12 @@ right.set_axisbelow(True)
 right.set_ylabel("RMSLE (lower is better)", color=INK_2)
 right.set_title("Error by project length", color=INK, loc="left")
 right.legend(handles=[Patch(color=ORANGE, label=f"Trees alone ({score_trees:.3f})"),
-                      Patch(color=BLUE, label=f"Trees + Kumo (blend) ({score:.3f})")],
+                      Patch(color=BLUE, label=f"Trees + Kumo + Causilo (blend) ({score:.3f})")],
              loc="upper left", frameon=False, labelcolor=INK_2)
 
 # bars are drawn after the layout is final, so their pixel sizes are right
-title = f"{W_TREES:.2f} trees + {1 - W_TREES:.2f} Kumo {KUMO_SIZE.title()}, RMSLE {score:.3f} (on a {N_FOLDS}-fold CV)"
+title = (f"{W_ALL[0]:.2f} trees + {W_ALL[1]:.2f} Kumo {KUMO_SIZE.title()} + {W_ALL[2]:.2f} Causilo 1.5, "
+         f"RMSLE {score:.3f} (on a {N_FOLDS}-fold CV)")
 fig.suptitle(title, color=INK, x=0.06, ha="left", fontsize=13)
 fig.tight_layout()
 BAR_PX, GAP_PX = 40, 4

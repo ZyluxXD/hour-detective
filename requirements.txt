@@ -8,5 +8,12 @@ lightgbm
 # internals of it to lower Kumo ram usage
 # so we don't want it to break with an update
 structured-data-models==0.3.0
+# the same goes with causilo
+# we modify some of the internal states
+# so pin it so that it won't spontaneously break on an update
+# another reason is that causilo is relatively new
+# at least as of writing this
+# so we don't want to risk breaking changes
+causilo==1.5.1
 torch==2.15.0+cpu; sys_platform != "darwin" # cpu-only torch for linux and windows
 torch==2.15.0; sys_platform == "darwin" # specifically for installing on macs

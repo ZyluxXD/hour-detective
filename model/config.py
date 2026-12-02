@@ -28,6 +28,17 @@ KUMO_PREDS_TMP = ROOT / "kumo_preds.tmp.npy"
 # file path where kumo.py writes its predictions
 KUMO_PREDS = ROOT / "kumo_preds.npy"
 
+# location of run_causilo.py
+# I would have named it "causilo.py"
+# but the package itself is named "causilo"
+CAUSILO_PY = ROOT / "model" / "run_causilo.py"
+
+# temp path of causilo predictions
+CAUSILO_PREDS_TMP = ROOT / "causilo_preds.tmp.npy"
+
+# file path of final causilo predictions
+CAUSILO_PREDS = ROOT / "causilo_preds.npy"
+
 # temp path of final predictions
 PREDS_TMP = ROOT / "predictions.tmp.csv"
 
@@ -59,8 +70,12 @@ N_THREADS = 2
 # the time limit of the runner in seconds
 TIME_LIMIT = 600  # 10 minutes
 
-# time left to spare for leftover execution after the Kumo predictions, in seconds
+# time left to spare for leftover execution after both tabular foundation models' predictions, in seconds
 SPARE = 60  # 1 minute
+
+# time kept back for Kumo while Causilo runs, in seconds
+# so a stuck Causilo can't use up Kumo's time
+KUMO_RESERVE = 250
 
 # ----- Model settings -----
 
@@ -68,8 +83,14 @@ SPARE = 60  # 1 minute
 CLIP_LO = 0.1
 CLIP_HI = 140.7
 
-# tree model weights in the blend
-W_TREES = 0.20
+# weights for the trees and Kumo only blend
+W_KUMO = (0.20, 0.80)  # trees, Kumo
+
+# weights for the trees, Kumo, and Causilo blend
+W_ALL = (0.10, 0.40, 0.50)  # trees, Kumo, Causilo
+
+# weights for the trees and Causilo only blend
+W_CAUSILO = (0.15, 0.85)  # trees, Causilo
 
 # seeds to use in the predictions
 SEEDS = (0, 1, 2)
@@ -120,6 +141,18 @@ CODE_COLS = [
     "comment_line_ratio",
     "asset_size_mb",
 ]
+
+# ----- Causilo settings -----
+
+# number of estimators to use in causilo
+CAUSILO_ESTIMATORS = 1
+
+# seed to use for causilo predictions
+CAUSILO_SEED = 0
+
+# amount of free ram causilo is told it has, in MB
+# it sizes its batches from this (it's not a hard cap)
+CAUSILO_HOST_MB = 500
 
 # ----- Validation settings -----
 

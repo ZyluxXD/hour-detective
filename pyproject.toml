@@ -5,6 +5,7 @@ description = "Add your description here"
 readme = "README.md"
 requires-python = ">=3.14"
 dependencies = [
+    "causilo==1.5.1",
     "lightgbm>=4.7.0",
     "numpy>=2.5.5",
     "pandas>=3.1.1",

@@ -13,8 +13,9 @@ from lightgbm import LGBMRegressor
 from xgboost import XGBRegressor
 
 from model.features import prepare, row_key
-from model.config import (TRAIN_CSV, TEST_CSV, TIME_LIMIT, SPARE, W_TREES, KUMO_PY, KUMO_PREDS, PREDS, PREDS_TMP,
-                          SEEDS, ID_COL, TARGET, DUP_IGNORE, CLIP_LO, CLIP_HI, XGB_CONFIG, LGBM_CONFIG)
+from model.config import (TRAIN_CSV, TEST_CSV, PREDS, PREDS_TMP, ID_COL, TARGET, DUP_IGNORE, SEEDS,
+                          XGB_CONFIG, LGBM_CONFIG, CLIP_LO, CLIP_HI, W_KUMO, W_CAUSILO, W_ALL,
+                          TIME_LIMIT, SPARE, KUMO_RESERVE, KUMO_PY, KUMO_PREDS, CAUSILO_PY, CAUSILO_PREDS)
 
 
 # save helper
@@ -26,34 +27,34 @@ def save(log_preds, ids, has_hit, hit_means):
     os.replace(PREDS_TMP, PREDS)
 
 
-# run Kumo
+# run one of the tabular foundation models
 # returns (preds, None) if it worked, or (None, reason) if not
-def run_kumo(left, n_rows):
-    # delete any old kumo_preds.npy
-    KUMO_PREDS.unlink(missing_ok=True)
+def run_child(script, out_path, left, n_rows):
+    # delete any old out paths
+    out_path.unlink(missing_ok=True)
     if left <= 0:
         return None, "no time left"
     try:
-        # run Kumo in a new subprocess
+        # run in a new subprocess
         # torch and LightGBM in one process can hang, and a separate
         # process can be killed on timeout or for memory without
         # losing the trees-only file
-        result = subprocess.run([sys.executable, str(KUMO_PY)], timeout=left)
+        result = subprocess.run([sys.executable, str(script)], timeout=left)
     except subprocess.TimeoutExpired:
         # timeout expired
         return None, f"timeout after {left:.0f} s"
     if result.returncode != 0:
         # non-zero returncode
         return None, f"exit code {result.returncode}"
-    if not KUMO_PREDS.exists():
+    if not out_path.exists():
         # if the predictions file does not exist
-        return None, "kumo_preds.npy does not exist"
-    preds = np.load(KUMO_PREDS)
+        return None, f"{out_path.name} does not exist"
+    preds = np.load(out_path)
     if preds.shape != (n_rows,):
-        # if the Kumo predictions shape is incorrect
+        # if the predictions shape is incorrect
         return None, f"wrong shape {preds.shape}"
     if not np.isfinite(preds).all():
-        # if the Kumo predictions return non-finite values
+        # if the predictions return non-finite values
         return None, "non-finite values"
     return preds, None
 
@@ -101,21 +102,51 @@ trees = (np.mean(xgb_preds, axis=0) + np.mean(lgb_preds, axis=0)) / 2
 # save to predictions.csv
 save(trees, test[ID_COL], has_hit, hit_means)
 
+# the blend that is in predictions.csv right now
+blend = "trees only"
+
+# Run Causilo
+# calculate the timeout, keeping KUMO_RESERVE seconds for Kumo
+left = TIME_LIMIT - SPARE - (time.monotonic() - t0)
+causilo_left = left - KUMO_RESERVE
+print(f"Time left: {left:.2f} sec, Causilo gets {causilo_left:.2f} sec", flush=True)
+c0 = time.monotonic()
+# run the child process
+causilo, reason = run_child(CAUSILO_PY, CAUSILO_PREDS, causilo_left, len(test))
+causilo_secs = time.monotonic() - c0
+
+if causilo is not None:
+    preds = W_CAUSILO[0] * trees + W_CAUSILO[1] * causilo
+    save(preds, test[ID_COL], has_hit, hit_means)
+    blend = f"{W_CAUSILO[0]:.2f} trees + {W_CAUSILO[1]:.2f} Causilo"
+    print("Causilo run succeeded")
+else:
+    print(f"Causilo run failed: {reason}")
+
 # Run Kumo
-# calculate the timeout for Kumo
+# calculate the timeout
 left = TIME_LIMIT - SPARE - (time.monotonic() - t0)
 print(f"Time left: {left:.2f} sec", flush=True)
 k0 = time.monotonic()
-# run Kumo
-kumo, reason = run_kumo(left, len(test))
+# run the child process
+kumo, reason = run_child(KUMO_PY, KUMO_PREDS, left, len(test))
 kumo_secs = time.monotonic() - k0
 
 # final results
 if kumo is not None:
-    final_preds = W_TREES * trees + (1 - W_TREES) * kumo
-    save(final_preds, test[ID_COL], has_hit, hit_means)
-    print("Kumo run succeeded, ran both trees and Kumo")
+    print("Kumo run succeeded")
+    if causilo is not None:
+        preds = W_ALL[0] * trees + W_ALL[1] * kumo + W_ALL[2] * causilo
+        save(preds, test[ID_COL], has_hit, hit_means)
+        blend = f"{W_ALL[0]:.2f} trees + {W_ALL[1]:.2f} Kumo + {W_ALL[2]:.2f} Causilo"
+    else:
+        preds = W_KUMO[0] * trees + W_KUMO[1] * kumo
+        save(preds, test[ID_COL], has_hit, hit_means)
+        blend = f"{W_KUMO[0]:.2f} trees + {W_KUMO[1]:.2f} Kumo"
 else:
-    print(f"Kumo will not be used in this run: {reason}")
-print(f"Kumo seconds: {kumo_secs:.1f}, total seconds: {time.monotonic() - t0:.1f}, rows: {len(test)}, "
-      f"duplicate hits: {int(has_hit.sum())}")
+    print(f"Kumo run failed: {reason}")
+print(f"Blend used: {blend}")
+print(
+    f"Causilo seconds: {causilo_secs:.1f}, Kumo seconds: {kumo_secs:.1f}, "
+    f"total seconds: {time.monotonic() - t0:.1f}, rows: {len(test)}, "
+    f"duplicate hits: {int(has_hit.sum())}")
