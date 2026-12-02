@@ -18,6 +18,12 @@ with safe_open(CAUSILO_WEIGHTS / "model.safetensors", framework="pt") as f:
         tensor = f.get_tensor(key)
         state_dict[key] = tensor
 
+# store the weights as float16 so the repo fits under the 1 GB limit
+# (run_causilo.py turns them back into float32 when it loads them)
+assert all(t.dtype == torch.float32 for t in state_dict.values()), "Expected float32 weights"
+state_dict = {key: tensor.half() for key, tensor in state_dict.items()}
+assert all(torch.isfinite(t).all() for t in state_dict.values()), "A weight is too big for float16"
+
 # delete any preexisting shard files
 for shard_file in CAUSILO_WEIGHTS.glob(SHARD_PATTERN):
     shard_file.unlink()

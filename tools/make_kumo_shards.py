@@ -14,9 +14,19 @@ state_dict = torch.load(WEIGHTS / "regressor.pt", weights_only=True, map_locatio
 if (state_dict is not None) and (len(state_dict) > 0):
     print("Model regressor loaded successfully")
 
+# store the weights as float16 so the repo fits under the 1 GB limit
+# (kumo.py turns them back into float32 when it loads them)
+assert all(t.dtype == torch.float32 for t in state_dict.values()), "Expected float32 weights"
+state_dict = {key: tensor.half() for key, tensor in state_dict.items()}
+assert all(torch.isfinite(t).all() for t in state_dict.values()), "A weight is too big for float16"
+
 # get the total size in bytes
 total_bytes = sum(t.numel() * t.element_size() for t in state_dict.values())
-print(f"Total bytes loaded: {total_bytes}")
+print(f"Total bytes after converting to float16: {total_bytes}")
+
+# delete any preexisting shard files
+for shard_file in WEIGHTS.glob(SHARD_PATTERN):
+    shard_file.unlink()
 
 # split into multiple shards
 max_shard_bytes = 85 * 1024 * 1024

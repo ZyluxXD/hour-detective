@@ -2,4 +2,4 @@ Kumo Tabular Large regressor weights, by NVIDIA.
 Source: https://huggingface.co/nvidia/Kumo-Tabular, revision v1.0.1, file large/regressor.pt
 SHA-256 of the original file: 745e0e5d97e4256d8a24cb61c2eecbd1128da6c83938c196b7589ea6f62e7421
 Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. Released under OpenMDW-1.1 (see LICENSE in this folder).
-Changes: the original file was split into shard_0.pt, shard_1.pt, shard_2.pt, shard_3.pt, shard_4.pt, shard_5.pt, shard_6.pt, shard_7.pt, shard_8.pt, shard_9.pt, and shard_10.pt by tools/make_kumo_shards.py. No weights were changed.
+Changes: tools/make_kumo_shards.py converted the weights from float32 to float16 (each value rounded to the nearest float16) and split them into shard_0.pt, shard_1.pt, shard_2.pt, shard_3.pt, shard_4.pt, and shard_5.pt, so the repo fits under 1 GB. model/kumo.py turns them back into float32 when it loads them. Tensor names and shapes are unchanged.

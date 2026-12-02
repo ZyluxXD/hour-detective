@@ -72,6 +72,10 @@ for path in shard_paths:
         torch.load(path, weights_only=True, map_location="cpu", mmap=True)
     )
 
+# the shards are stored as float16 to fit the repo under 1 GB
+# so turn them back into float32, which the model runs in
+merged = {key: tensor.float() for key, tensor in merged.items()}
+
 reg_model = model.models[Task.regression]
 reg_model.load_state_dict(merged, strict=True, assign=True)
 reg_model.eval()

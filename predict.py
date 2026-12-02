@@ -1,3 +1,6 @@
+# reads train.csv and test.csv from this folder and writes predictions.csv next to this file
+# (the full paths are in model/config.py)
+
 # start the timer immediately
 import time
 

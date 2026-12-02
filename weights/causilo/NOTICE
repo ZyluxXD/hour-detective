@@ -1,7 +1,8 @@
 Causilo 1.5 Regressor, by Nums AI Inc.
 
-The files shard_0.pt to shard_13.pt and config.json in this folder are the Causilo 1.5
-Regressor model by Nums AI Inc., licensed under the Nums AI Model License (see LICENSE).
+The files shard_0.pt to shard_6.pt and config.json in this folder are the Causilo 1.5
+Regressor model by Nums AI Inc., licensed under the Nums AI Model License (see LICENSE),
+with the modifications listed below.
 
 Source: https://huggingface.co/nums-ai/causilo-1.5
 Revision: 4ca2275bae85014a19422e8c18fcf8f24c5c14e1
@@ -9,9 +10,15 @@ Original files: regressor/model.safetensors
   (SHA-256 0f4e40f1ca671dd5d85cbb159e7e638606274f02bc73cdf861265a10fedbf3be)
   and regressor/config.json (unmodified)
 
-Modification: ZyluxXD split the original model.safetensors file into 14 PyTorch files
-(shard_0.pt to shard_13.pt). Tensor names, shapes, data types (float32) and values
-are unchanged.
+Modification 1 (November 30, 2026): ZyluxXD split the original model.safetensors file into
+14 PyTorch files (shard_0.pt to shard_13.pt). Tensor names, shapes, data types (float32)
+and values were unchanged.
+
+Modification 2 (December 1, 2026): ZyluxXD converted the weights from float32 to float16
+(each value rounded to the nearest float16) and re-split them into 7 PyTorch files
+(shard_0.pt to shard_6.pt), so the repository fits under 1 GB. Tensor names and shapes
+are unchanged. model/run_causilo.py turns the weights back into float32 when it loads them.
+config.json is still unmodified.
 
 These weights are used here only for a non-commercial data science competition
 (Hack Club Haggle, Hour Detective).

@@ -91,6 +91,10 @@ for path in shard_paths:
     assert not (merged.keys() & shard.keys()), f"Duplicate weights in {path.name}"
     merged.update(shard)
 
+# the shards are stored as float16 to fit the repo under 1 GB
+# so turn them back into float32, which the model runs in
+merged = {key: tensor.float() for key, tensor in merged.items()}
+
 # read the model config that sits next to the shards
 cfg = json.loads((CAUSILO_WEIGHTS / "config.json").read_text())
 assert cfg["task"] == "regression", f"Expected regression weights, got {cfg['task']}"

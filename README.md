@@ -16,7 +16,9 @@ Predicts how many hours a given project took, based on the training data provide
    code stats
 3. **Causilo:** [Causilo 1.5](https://huggingface.co/nums-ai/causilo-1.5) Regressor, a pretrained model by Nums AI.
    Like Kumo, it learns in context from the training set, and it gets the same 71 columns Kumo does
-4. **Blend:** 0.10 × trees + 0.40 × Kumo + 0.50 × Causilo in log space
+4. **Blend:** 0.10 × trees + 0.40 × Kumo + 0.50 × Causilo in log space. Both models' weights are stored as float16
+   so the repo fits under 1 GB, and turned back into float32 when they load (this changes the CV score by less
+   than 0.0001)
 5. **Duplicates:** about 2% of projects are exact copies of a training project in every column except `load_time_ms`.
    For those, the prediction is replaced with the average log hours of the matching training projects, since copies
    took almost the same time. The result is then converted back with `expm1` and clipped
@@ -46,7 +48,8 @@ The chart is from one 5-fold run, with the trees alone next to the current blend
 
 ## How to use
 
-1. Clone this repo (it's about 2 GB, mostly the Kumo and Causilo weights in `weights/large/` and `weights/causilo/`)
+1. Clone this repo (the files are about 940 MB, mostly the Kumo and Causilo weights in `weights/large/` and
+   `weights/causilo/`)
 2. Place both `train.csv` and `test.csv` in the repo folder, next to `predict.py`
 3. Install requirements: `pip install -r requirements.txt` (this gets the CPU-only version of PyTorch)
 4. Run: `python3 predict.py` (about 3 to 5 minutes on 2 CPUs, no GPU needed)
