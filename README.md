@@ -19,10 +19,16 @@ Predicts how many hours a given project took, based on the training data provide
 4. **Blend:** 0.10 × trees + 0.40 × Kumo + 0.50 × Causilo in log space. Both models' weights are stored as float16
    so the repo fits under 1 GB, and turned back into float32 when they load (this changes the CV score by less
    than 0.0001)
-5. **Duplicates:** about 2% of projects are exact copies of a training project in every column except `load_time_ms`.
+5. **Repo twins:** some projects share a repo with other projects (they have the exact same git and code stats) without
+   being
+   exact copies, like for example teammates shipping the same repo. Kumo and Causilo copy those twins' hours too much,
+   so when a
+   test project has 1 to 5 twins in the training set, its blended prediction gets pushed 35% of the way away from
+   the twins' average log hours, by 0.15 log hours at most. This only applies when the full blend runs.
+6. **Duplicates:** about 2% of projects are exact copies of a training project in every column except `load_time_ms`.
    For those, the prediction is replaced with the average log hours of the matching training projects, since copies
    took almost the same time. The result is then converted back with `expm1` and clipped
-6. **Fallback:** Causilo and then Kumo each run in their own process with a time limit, and Causilo's limit always
+7. **Fallback:** Causilo and then Kumo each run in their own process with a time limit, and Causilo's limit always
    leaves enough time for Kumo. If one of them crashes, runs out of memory or takes too long, the blend uses the ones
    that worked (0.15 trees + 0.85 Causilo, or 0.20 trees + 0.80 Kumo). If both fail, the trees-only predictions are
    kept, so there's always a valid `predictions.csv`
@@ -32,17 +38,19 @@ Predicts how many hours a given project took, based on the training data provide
 These results were repeated three times with stratified 5-fold cross-validation. These were done with the train.csv
 available, so it only shows the improvement between revisions based on the training data provided.
 
-| Version                                                                | RMSLE     |
-|------------------------------------------------------------------------|-----------|
-| Always guessing the average                                            | 0.962     |
-| XGBoost alone                                                          | 0.660     |
-| + derived features                                                     | 0.657     |
-| + LightGBM, 3 seeds each                                               | 0.655     |
-| + Kumo Large, blended 0.20 trees / 0.80 Kumo                           | 0.642     |
-| + the two count columns for Kumo                                       | 0.641     |
-| + Causilo 1.5, blended 0.10 trees / 0.40 Kumo / 0.50 Causilo (current) | **0.639** |
+| Version                                                       | RMSLE     |
+|---------------------------------------------------------------|-----------|
+| Always guessing the average                                   | 0.962     |
+| XGBoost alone                                                 | 0.660     |
+| + derived features                                            | 0.657     |
+| + LightGBM, 3 seeds each                                      | 0.655     |
+| + Kumo Large, blended 0.20 trees / 0.80 Kumo                  | 0.642     |
+| + the two count columns for Kumo                              | 0.641     |
+| + Causilo 1.5, blended 0.10 trees / 0.40 Kumo / 0.50 Causilo  | 0.639     |
+| + pushing repo twins away from their training twins (current) | **0.638** |
 
-The chart is from one 5-fold run, with the trees alone next to the current blend.
+The chart is from one 5-fold run, with the trees alone next to the three-way blend (without the repo twins step,
+which only changes about 2% of projects).
 
 ![I see you are reading this alt text. Well if you must know, this image is a chart. Shocking, right? Guess what its about! Thats right, it shows you the predicted vs actual hours, and error by project length, with and without Kumo and Causilo!](assets/cv_plot.png)
 

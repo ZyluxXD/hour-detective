@@ -92,6 +92,20 @@ W_ALL = (0.10, 0.40, 0.50)  # trees, Kumo, Causilo
 # weights for the trees and Causilo only blend
 W_CAUSILO = (0.15, 0.85)  # trees, Causilo
 
+# how far to push the model's prediction away from
+# its repo twins' mean, if a repo twin is found
+TWIN_PUSH_STRENGTH = 0.35
+
+# cap the twin adjustment by this amount
+# in log space
+TWIN_MAX_PUSH = 0.15
+
+# smallest repo group for twin detection
+TWIN_MIN_GROUP = 2
+
+# biggest repo group for twin detection
+TWIN_MAX_GROUP = 6
+
 # seeds to use in the predictions
 SEEDS = (0, 1, 2)
 

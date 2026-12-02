@@ -79,3 +79,27 @@ def row_key(X: pd.DataFrame, cols: list[str]) -> pd.Series:
             part = sub.where(sub.notna(), "NA").astype(str)
         parts.append(part)
     return pd.concat(parts, axis=1).agg("|".join, axis=1)
+
+
+def repo_twins(X, X_test, Y, cols):
+    # mask rows without any code lines
+    train_with_code = X["lines_of_code"].notna() & (X["lines_of_code"] != 0)
+    test_with_code = X_test["lines_of_code"].notna() & (X_test["lines_of_code"] != 0)
+
+    # get the row keys for the two
+    train_keys = row_key(X, cols)
+    test_keys = row_key(X_test, cols)
+
+    # count each key accross train and test
+    all_code_keys = pd.concat([train_keys[train_with_code], test_keys[test_with_code]], ignore_index=True)
+    group_count = all_code_keys.value_counts()
+
+    # get the twin mean of Y over code
+    y_series = pd.Series(Y, index=X.index)
+    twin_means = y_series[train_with_code].groupby(train_keys[train_with_code]).mean()
+
+    # map the test keys and ensure the masking of codeless projects
+    test_twin_mean = test_keys.map(twin_means).where(test_with_code, np.nan).to_numpy(dtype=np.float64)
+    test_group_size = test_keys.map(group_count).fillna(0).where(test_with_code, np.nan).to_numpy(dtype=np.float64)
+
+    return test_twin_mean, test_group_size

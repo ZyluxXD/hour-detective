@@ -15,10 +15,12 @@ import pandas as pd
 from lightgbm import LGBMRegressor
 from xgboost import XGBRegressor
 
-from model.features import prepare, row_key
+from model.features import prepare, row_key, repo_twins
 from model.config import (TRAIN_CSV, TEST_CSV, PREDS, PREDS_TMP, ID_COL, TARGET, DUP_IGNORE, SEEDS,
                           XGB_CONFIG, LGBM_CONFIG, CLIP_LO, CLIP_HI, W_KUMO, W_CAUSILO, W_ALL,
-                          TIME_LIMIT, SPARE, KUMO_RESERVE, KUMO_PY, KUMO_PREDS, CAUSILO_PY, CAUSILO_PREDS)
+                          TIME_LIMIT, SPARE, KUMO_RESERVE, KUMO_PY, KUMO_PREDS, CAUSILO_PY, CAUSILO_PREDS,
+                          GIT_COLS, CODE_COLS, TWIN_PUSH_STRENGTH, TWIN_MAX_PUSH, TWIN_MIN_GROUP,
+                          TWIN_MAX_GROUP)
 
 
 # save helper
@@ -81,6 +83,12 @@ train_means = pd.Series(Y.values).groupby(train_key.values).mean()
 hit_means = test_key.map(train_means).to_numpy(dtype=float)
 has_hit = np.isfinite(hit_means)
 
+# repo twins detection
+# test rows that share a repo with training rows but aren't exact duplicates
+# Kumo and Causilo copy those twins' hours too much, so the full blend becomes pushed a bit away
+twin_mean, twin_size = repo_twins(X, X_test, Y, GIT_COLS + CODE_COLS)
+use_twin = ~has_hit & (twin_size >= TWIN_MIN_GROUP) & (twin_size <= TWIN_MAX_GROUP) & np.isfinite(twin_mean)
+
 for col in X.select_dtypes("category").columns:
     X_test[col] = pd.Categorical(X_test[col], categories=X[col].cat.categories)
 
@@ -140,6 +148,9 @@ if kumo is not None:
     print("Kumo run succeeded")
     if causilo is not None:
         preds = W_ALL[0] * trees + W_ALL[1] * kumo + W_ALL[2] * causilo
+        # twin decopy
+        delta = np.clip(-TWIN_PUSH_STRENGTH * (twin_mean - preds), -TWIN_MAX_PUSH, TWIN_MAX_PUSH)
+        preds = np.where(use_twin, preds + delta, preds)
         save(preds, test[ID_COL], has_hit, hit_means)
         blend = f"{W_ALL[0]:.2f} trees + {W_ALL[1]:.2f} Kumo + {W_ALL[2]:.2f} Causilo"
     else:
@@ -152,4 +163,4 @@ print(f"Blend used: {blend}")
 print(
     f"Causilo seconds: {causilo_secs:.1f}, Kumo seconds: {kumo_secs:.1f}, "
     f"total seconds: {time.monotonic() - t0:.1f}, rows: {len(test)}, "
-    f"duplicate hits: {int(has_hit.sum())}")
+    f"duplicate hits: {int(has_hit.sum())}, twin rows: {int(use_twin.sum())}")
